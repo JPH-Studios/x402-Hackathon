@@ -30,20 +30,33 @@ fi
 
 setup_env() {
   local dir="$1"
-  if [ -f "$ROOT/server/.env" ] && [ ! -f "$dir/.env" ]; then
+  if [ -f "$ROOT/server/.env" ]; then
     cp "$ROOT/server/.env" "$dir/.env"
   fi
 }
 
 setup_gateway_env() {
   local env_file="$ROOT/server-gateway/.env"
-  : > "$env_file"
-  if [ -f "$ROOT/client/.env" ]; then
+  touch "$env_file"
+  if [ -f "$ROOT/client/.env" ] && ! grep -q AVM_MNEMONIC "$env_file" 2>/dev/null; then
     grep AVM_MNEMONIC "$ROOT/client/.env" >> "$env_file" 2>/dev/null || true
   fi
   if [ -f "$ROOT/server/.env" ]; then
-    grep FINNHUB "$ROOT/server/.env" >> "$env_file" 2>/dev/null || true
-    grep FEATHERLESS "$ROOT/server/.env" >> "$env_file" 2>/dev/null || true
+    if ! grep -q FEATHERLESS "$env_file" 2>/dev/null; then
+      grep FEATHERLESS "$ROOT/server/.env" >> "$env_file" 2>/dev/null || true
+    fi
+    if ! grep -q FINNHUB_API_KEY "$env_file" 2>/dev/null; then
+      grep FINNHUB "$ROOT/server/.env" >> "$env_file" 2>/dev/null || true
+    fi
+  fi
+  if ! grep -q EXPLORER_TX_URL "$env_file" 2>/dev/null; then
+    echo 'EXPLORER_TX_URL=https://lora.algokit.io/testnet/transaction/{tx}' >> "$env_file"
+  fi
+  if ! grep -q '^PORT=' "$env_file" 2>/dev/null; then
+    echo 'PORT=4020' >> "$env_file"
+  fi
+  if ! grep -q ALGOD_URL "$env_file" 2>/dev/null; then
+    echo 'ALGOD_URL=https://testnet-api.algonode.cloud' >> "$env_file"
   fi
 }
 

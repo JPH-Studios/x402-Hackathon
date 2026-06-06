@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import { config } from 'dotenv';
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
-import { buildCompanyInfo } from './lib/analyze-stock.js';
+import { buildCompanyInfo, fetchStockQuote } from './lib/analyze-stock.js';
 import {
   SOURCE_CONFIGS,
   aggregateAnalyses,
@@ -66,11 +66,9 @@ app.get('/analyze', async c => {
   }
 
   const company = await buildCompanyInfo(stock, finnhubApiKey, featherlessApiKey);
-  if (!company && finnhubApiKey) {
+  const quote = await fetchStockQuote(stock, finnhubApiKey);
+  if (!company && !quote) {
     return c.json({ error: `Unknown ticker "${stock}". Try a valid symbol like TSLA, AAPL, NVDA.` }, 404);
-  }
-  if (!company && !featherlessApiKey) {
-    return c.json({ error: 'Server missing FEATHERLESS_API_KEY for company research.' }, 500);
   }
 
   const payments: OnChainPayment[] = [];
@@ -100,6 +98,8 @@ app.get('/analyze', async c => {
     description: company?.overview || `${stock} is a publicly traded company.`,
     industry: company?.industry,
     exchange: company?.exchange,
+    currentPrice: quote?.currentPrice ?? company?.currentPrice,
+    priceChange: quote?.priceChange ?? company?.priceChange,
     recommendation: aggregated.recommendation,
     sourceAnalyses: aggregated.sourceAnalyses,
     sources: selectedNames,

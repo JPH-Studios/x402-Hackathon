@@ -1,6 +1,8 @@
 import { config } from 'dotenv';
 import { x402Client, wrapFetchWithPayment } from '@x402/fetch';
-import { toClientAvmSigner, ExactAvmScheme, ALGORAND_TESTNET_CAIP2 } from '@x402/avm';
+import { toClientAvmSigner, ALGORAND_TESTNET_CAIP2 } from '@x402/avm';
+import { ExactAvmScheme } from '@x402/avm/exact/client';
+import { AlgorandClient } from '@algorandfoundation/algokit-utils/algorand-client';
 import {
   ed25519SigningKeyFromWrappedSecret,
   type WrappedEd25519Seed,
@@ -16,8 +18,20 @@ const url = `http://localhost:4021/analyze?stock=${stock}`; // Bloomberg Termina
 async function main(): Promise<void> {
   const secretKey = await getSecretKeyFromMnemonic(avmMnemonic);
   const avmSigner = toClientAvmSigner(secretKey);
+  const algodServer = (process.env.ALGOD_URL || 'https://testnet-api.algonode.cloud').replace(/\/$/, '');
+  const algodToken = process.env.ALGOD_TOKEN?.trim();
   const client = new x402Client();
-  client.register(ALGORAND_TESTNET_CAIP2, new ExactAvmScheme(avmSigner));
+  client.register(
+    ALGORAND_TESTNET_CAIP2,
+    new ExactAvmScheme(avmSigner, {
+      algorandClient: AlgorandClient.fromConfig({
+        algodConfig: {
+          server: algodServer,
+          token: algodToken ? algodToken : { 'X-Algo-API-Token': '' },
+        },
+      }),
+    }),
+  );
 
   console.log(`\n🔍 Analyzing ${stock}...`);
   console.log(`💳 Paying $0.05 via x402 on Algorand...\n`);

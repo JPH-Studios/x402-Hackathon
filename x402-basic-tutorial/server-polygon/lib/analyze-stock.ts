@@ -29,7 +29,125 @@ export type CompanyInfo = {
   industry?: string;
   exchange?: string;
   country?: string;
+  currentPrice?: number;
+  priceChange?: number;
 };
+
+export type StockQuote = {
+  currentPrice: number;
+  priceChange?: number;
+  source: 'finnhub' | 'yahoo';
+};
+
+/** Finnhub first, Yahoo Finance as fallback (no API key needed). */
+export async function fetchStockQuote(
+  stock: string,
+  finnhubApiKey?: string,
+): Promise<StockQuote | null> {
+  if (finnhubApiKey) {
+    try {
+      const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${stock}&token=${finnhubApiKey}`);
+      const quote = await res.json();
+      if (quote.c && Number(quote.c) > 0) {
+        return {
+          currentPrice: Number(quote.c),
+          priceChange: quote.dp != null ? Number(quote.dp) : undefined,
+          source: 'finnhub',
+        };
+      }
+    } catch {
+      /* try fallback */
+    }
+  }
+
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(stock)}?interval=1d&range=1d`,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; StockAgent/1.0)' } },
+    );
+    const data = await res.json();
+    const meta = data?.chart?.result?.[0]?.meta;
+    const price = meta?.regularMarketPrice;
+    if (price && Number(price) > 0) {
+      const prev = meta.chartPreviousClose ?? meta.previousClose;
+      const changePct =
+        prev && prev > 0 ? ((Number(price) - Number(prev)) / Number(prev)) * 100 : undefined;
+      return {
+        currentPrice: Number(price),
+        priceChange: changePct,
+        source: 'yahoo',
+      };
+    }
+  } catch {
+    /* no quote */
+  }
+
+  return null;
+}
+
+function withQuote(info: CompanyInfo, quote: StockQuote | null): CompanyInfo {
+  if (!quote) return info;
+  return {
+    ...info,
+    currentPrice: quote.currentPrice,
+    priceChange: quote.priceChange ?? info.priceChange,
+  };
+}
+
+function parseAiJson(raw: string): Record<string, unknown> | null {
+  const cleaned = raw.replace(/```json\n?|\n?```/g, '').trim();
+  if (!cleaned || cleaned === '{}') return null;
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        return JSON.parse(match[0]) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function isUsableText(text: string): boolean {
+  const t = text.trim();
+  return t.length >= 30 && t !== '{}' && !/^\{\s*\}$/.test(t);
+}
+
+function parseRecommendation(value: unknown): 'BUY' | 'HOLD' | 'SELL' {
+  const rec = String(value || '').toUpperCase();
+  if (rec === 'BUY' || rec === 'SELL' || rec === 'HOLD') return rec;
+  return 'HOLD';
+}
+
+function parseAiAnalysis(
+  raw: string,
+  fallback: string,
+): { recommendation: 'BUY' | 'HOLD' | 'SELL'; analysis: string } {
+  const parsed = parseAiJson(raw);
+  let recommendation = parseRecommendation(parsed?.recommendation);
+  let analysis = typeof parsed?.analysis === 'string' ? parsed.analysis : '';
+
+  if (!isUsableText(analysis)) {
+    const upper = raw.toUpperCase();
+    if (upper.includes('BUY')) recommendation = 'BUY';
+    else if (upper.includes('SELL')) recommendation = 'SELL';
+    analysis = raw
+      .replace(/```json\n?|\n?```/g, '')
+      .replace(/^\s*\{[\s\S]*\}\s*$/, '')
+      .replace(/^(BUY|HOLD|SELL)[\s:.-]*/i, '')
+      .trim();
+  }
+
+  if (!isUsableText(analysis)) {
+    analysis = fallback;
+  }
+
+  return { recommendation, analysis };
+}
 
 export async function fetchCompanyProfile(
   stock: string,
@@ -90,7 +208,7 @@ export async function fetchCompanyProfile(
       industry: profile.finnhubIndustry,
       country: profile.country,
       overview: paragraphs.join(' '),
-      currentPrice: quote.c || undefined,
+      currentPrice: quote.c && Number(quote.c) > 0 ? Number(quote.c) : undefined,
       priceChange: quote.dp,
       marketContext,
     };
@@ -129,25 +247,22 @@ Respond in JSON only: {"companyName":"Full legal company name","overview":"5-6 s
   });
 
   const aiData = await aiRes.json();
-  const raw = aiData.choices?.[0]?.message?.content || '{}';
+  const raw = aiData.choices?.[0]?.message?.content || '';
+  const parsed = parseAiJson(raw);
 
-  try {
-    const parsed = JSON.parse(raw.replace(/```json\n?|\n?```/g, '').trim());
-    return {
-      companyName: parsed.companyName || finnhubProfile?.companyName || stock,
-      overview: parsed.overview || raw,
-      industry: finnhubProfile?.industry,
-      exchange: finnhubProfile?.exchange,
-      country: finnhubProfile?.country,
-    };
-  } catch {
-    return {
-      companyName: finnhubProfile?.companyName || stock,
-      overview: raw.length > 50 ? raw : `${stock} is a publicly traded company active in global equity markets.`,
-      industry: finnhubProfile?.industry,
-      exchange: finnhubProfile?.exchange,
-    };
-  }
+  return {
+    companyName: String(parsed?.companyName || finnhubProfile?.companyName || stock),
+    overview: isUsableText(String(parsed?.overview || ''))
+      ? String(parsed.overview)
+      : isUsableText(raw)
+        ? raw.replace(/```json\n?|\n?```/g, '').trim()
+        : finnhubProfile?.overview || `${stock} is a publicly traded company active in global equity markets.`,
+    industry: finnhubProfile?.industry,
+    exchange: finnhubProfile?.exchange,
+    country: finnhubProfile?.country,
+    currentPrice: finnhubProfile?.currentPrice,
+    priceChange: finnhubProfile?.priceChange,
+  };
 }
 
 export async function buildCompanyInfo(
@@ -155,19 +270,37 @@ export async function buildCompanyInfo(
   finnhubApiKey?: string,
   featherlessApiKey?: string,
 ): Promise<CompanyInfo | null> {
-  const profile = finnhubApiKey ? await fetchCompanyProfile(stock, finnhubApiKey) : null;
+  const [profile, quote] = await Promise.all([
+    finnhubApiKey ? fetchCompanyProfile(stock, finnhubApiKey) : Promise.resolve(null),
+    fetchStockQuote(stock, finnhubApiKey),
+  ]);
 
   if (featherlessApiKey) {
-    return generateCompanyInfoWithAI(stock, featherlessApiKey, profile);
+    const info = await generateCompanyInfoWithAI(stock, featherlessApiKey, profile);
+    return withQuote(info, quote);
   }
 
   if (profile) {
+    return withQuote(
+      {
+        companyName: profile.companyName,
+        overview: profile.overview,
+        industry: profile.industry,
+        exchange: profile.exchange,
+        country: profile.country,
+        currentPrice: profile.currentPrice,
+        priceChange: profile.priceChange,
+      },
+      quote,
+    );
+  }
+
+  if (quote) {
     return {
-      companyName: profile.companyName,
-      overview: profile.overview,
-      industry: profile.industry,
-      exchange: profile.exchange,
-      country: profile.country,
+      companyName: stock,
+      overview: `${stock} is a publicly traded company listed on US equity markets.`,
+      currentPrice: quote.currentPrice,
+      priceChange: quote.priceChange,
     };
   }
 
@@ -181,7 +314,10 @@ export async function analyzeStock(params: {
   finnhubApiKey?: string;
 }): Promise<StockAnalysis> {
   const { stock, sourceName, featherlessApiKey, finnhubApiKey } = params;
-  const profile = finnhubApiKey ? await fetchCompanyProfile(stock, finnhubApiKey) : null;
+  const [profile, quote] = await Promise.all([
+    finnhubApiKey ? fetchCompanyProfile(stock, finnhubApiKey) : Promise.resolve(null),
+    fetchStockQuote(stock, finnhubApiKey),
+  ]);
   const companyName = profile?.companyName || stock;
 
   const prompt = profile?.marketContext
@@ -202,27 +338,22 @@ export async function analyzeStock(params: {
   });
 
   const aiData = await aiRes.json();
-  const raw = aiData.choices?.[0]?.message?.content || '{}';
+  const raw = aiData.choices?.[0]?.message?.content || '';
+  const priceHint = quote
+    ? `Current price is $${quote.currentPrice.toFixed(2)}${quote.priceChange != null ? ` (${quote.priceChange >= 0 ? '+' : ''}${quote.priceChange.toFixed(2)}% today)` : ''}. `
+    : '';
+  const fallback = profile?.marketContext
+    ? `${priceHint}${sourceName} view on ${companyName} (${stock}): ${profile.marketContext} Consider valuation, sector momentum, and risk tolerance before acting.`
+    : `${priceHint}${sourceName} view on ${stock}: evaluate recent earnings, competitive position, and macro trends before investing.`;
 
-  let recommendation: 'BUY' | 'HOLD' | 'SELL' = 'HOLD';
-  let analysis = 'Analysis unavailable.';
-
-  try {
-    const parsed = JSON.parse(raw.replace(/```json\n?|\n?```/g, '').trim());
-    recommendation = parsed.recommendation || 'HOLD';
-    analysis = parsed.analysis || raw;
-  } catch {
-    const upper = raw.toUpperCase();
-    recommendation = upper.includes('BUY') ? 'BUY' : upper.includes('SELL') ? 'SELL' : 'HOLD';
-    analysis = raw.replace(/^(BUY|HOLD|SELL)[\s:.-]*/i, '').trim() || raw;
-  }
+  const { recommendation, analysis } = parseAiAnalysis(raw, fallback);
 
   return {
     stock,
     companyName: profile?.companyName,
     description: profile?.overview,
-    currentPrice: profile?.currentPrice,
-    priceChange: profile?.priceChange,
+    currentPrice: quote?.currentPrice ?? profile?.currentPrice,
+    priceChange: quote?.priceChange ?? profile?.priceChange,
     recommendation,
     analysis,
     source: sourceName,

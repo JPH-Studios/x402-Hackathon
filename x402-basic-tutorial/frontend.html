@@ -385,8 +385,6 @@ header {
   border-radius: 4px;
   background: var(--green-bg);
   padding: 16px 20px;
-  cursor: pointer;
-  user-select: none;
 }
 .paid-block-header {
   display: flex;
@@ -403,6 +401,9 @@ header {
   color: var(--green);
   transition: transform 0.2s;
   flex-shrink: 0;
+  cursor: pointer;
+  padding: 4px 8px;
+  line-height: 1;
 }
 .paid-block.open .paid-block-arrow { transform: rotate(90deg); }
 .paid-block-details {
@@ -410,6 +411,8 @@ header {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid #b8dfc8;
+  user-select: text;
+  cursor: text;
 }
 .paid-block.open .paid-block-details { display: block; }
 
@@ -457,7 +460,21 @@ header {
   margin-bottom: 10px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
+.source-rec {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--border2);
+}
+.source-rec-BUY { color: var(--green); border-color: #b8dfc8; background: var(--green-bg); }
+.source-rec-HOLD { color: var(--yellow); border-color: #e8d98a; background: var(--yellow-bg); }
+.source-rec-SELL { color: var(--red); border-color: #e8c4c4; background: var(--red-bg); }
 .source-analysis-text {
   font-size: 14px;
   line-height: 1.75;
@@ -684,7 +701,7 @@ footer {
     <p>An autonomous agent pays for premium data sources using x402 on Algorand. One request, one micropayment, one report.</p>
 
     <div class="search-row">
-      <input type="text" class="search-input" id="stockInput" placeholder="Enter ticker — TSLA, AAPL, NVDA..." maxlength="10" autocomplete="off" spellcheck="false" />
+      <input type="text" class="search-input" id="stockInput" placeholder="Enter ticker — TSLA, AAPL, NVDA..." maxlength="20" autocomplete="off" spellcheck="false" />
       <button class="search-btn" id="analyzeBtn" onclick="analyze()">Analyze →</button>
     </div>
 
@@ -792,14 +809,14 @@ footer {
         <div class="source-analysis-list" id="sourceAnalysisList"></div>
       </div>
       <div class="info-stack">
-        <div class="paid-block" id="paidBlock" onclick="togglePayments(event)">
+        <div class="paid-block" id="paidBlock">
           <div class="paid-block-header">
             <div class="paid-check">✓</div>
             <div style="flex:1">
               <div class="paid-text" id="paidText">Payment confirmed on-chain</div>
               <div class="paid-sub" id="paidSub">via x402 on Algorand Testnet</div>
             </div>
-            <span class="paid-block-arrow" id="paidArrow">›</span>
+            <span class="paid-block-arrow" id="paidArrow" onclick="togglePayments()" title="Show payment details">›</span>
           </div>
           <div class="paid-block-details" id="paidDetails">
             <div class="tx-list" id="txList"></div>
@@ -916,20 +933,22 @@ function generateChartData(timeframe, basePrice, recommendation) {
     labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   }
 
-  // Historical data
-  let price = basePrice;
+  // Historical — random walk ending at the real current price (last point)
   const historical = [];
-  for (let i = 0; i < points; i++) {
-    price += (Math.random() - 0.5) * volatility * 2;
-    price = Math.max(price, basePrice * 0.7);
+  let price = basePrice * (0.94 + Math.random() * 0.06);
+  for (let i = 0; i < points - 1; i++) {
+    const drift = (basePrice - price) * 0.08;
+    price += drift + (Math.random() - 0.5) * volatility * 2;
+    price = Math.max(price, basePrice * 0.75);
     historical.push(parseFloat(price.toFixed(2)));
   }
+  historical.push(parseFloat(basePrice.toFixed(2)));
 
-  // Future range (3 points ahead)
+  // Future range from current price
   const futureCount = Math.max(3, Math.floor(points * 0.3));
   const upperBound = [];
   const lowerBound = [];
-  let futurePrice = historical[historical.length - 1];
+  let futurePrice = basePrice;
 
   for (let i = 0; i < futureCount; i++) {
     futurePrice += trend * trendStrength + (Math.random() - 0.5) * volatility;
@@ -1072,15 +1091,8 @@ function resetLoadingSteps() {
   });
 }
 
-function togglePayments(e) {
-  if (e.target.closest('.tx-link')) return;
+function togglePayments() {
   document.getElementById('paidBlock').classList.toggle('open');
-}
-
-function randomDisplayPrice() {
-  const price = 25 + Math.random() * 475;
-  const change = (Math.random() - 0.5) * 8;
-  return { price: price.toFixed(2), change: change.toFixed(2) };
 }
 
 // Main analyze function
@@ -1128,19 +1140,40 @@ async function analyze() {
     const metaTags = [data.industry, data.exchange].filter(Boolean);
     document.getElementById('resultMetaTags').textContent = metaTags.length ? metaTags.join(' · ') : '';
 
-    const rnd = randomDisplayPrice();
-    document.getElementById('resultPrice').textContent = `$${rnd.price}`;
-    const changeEl = document.getElementById('resultChange');
-    changeEl.textContent = `${Number(rnd.change) >= 0 ? '+' : ''}${rnd.change}% today`;
-    changeEl.className = `stock-change ${Number(rnd.change) >= 0 ? 'positive' : 'negative'}`;
-    currentBasePrice = parseFloat(rnd.price);
+    if (data.currentPrice != null && Number(data.currentPrice) > 0) {
+      document.getElementById('resultPrice').textContent = `$${Number(data.currentPrice).toFixed(2)}`;
+      currentBasePrice = Number(data.currentPrice);
+      const changeEl = document.getElementById('resultChange');
+      if (data.priceChange != null) {
+        changeEl.textContent = `${data.priceChange >= 0 ? '+' : ''}${Number(data.priceChange).toFixed(2)}% today`;
+        changeEl.className = `stock-change ${data.priceChange >= 0 ? 'positive' : 'negative'}`;
+      } else {
+        changeEl.textContent = '';
+        changeEl.className = 'stock-change';
+      }
+    } else {
+      document.getElementById('resultPrice').textContent = '—';
+      document.getElementById('resultChange').textContent = 'Price unavailable';
+      currentBasePrice = 150;
+    }
 
     const sourceList = document.getElementById('sourceAnalysisList');
     sourceList.innerHTML = '';
     (data.sourceAnalyses || []).forEach(sa => {
       const item = document.createElement('div');
       item.className = 'source-analysis-item';
-      item.innerHTML = `<div class="source-analysis-name">${sa.source}</div><div class="source-analysis-text">${sa.text}</div>`;
+
+      const header = document.createElement('div');
+      header.className = 'source-analysis-name';
+      header.innerHTML = `<span>${sa.source}</span><span class="source-rec source-rec-${sa.recommendation || 'HOLD'}">${sa.recommendation || 'HOLD'}</span>`;
+
+      const text = document.createElement('div');
+      text.className = 'source-analysis-text';
+      const analysisText = (sa.text && sa.text !== '{}') ? sa.text : 'Analysis unavailable for this source.';
+      text.textContent = analysisText;
+
+      item.appendChild(header);
+      item.appendChild(text);
       sourceList.appendChild(item);
     });
 
@@ -1164,7 +1197,7 @@ async function analyze() {
           <div class="tx-detail">Port: <strong>${p.serverPort}</strong></div>
           <div class="tx-detail">Tx ID: <strong>${p.transaction}</strong></div>
           ${p.payer ? `<div class="tx-detail">Payer: <strong>${p.payer}</strong></div>` : ''}
-          <a class="tx-link" href="${p.explorerUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">View on Algorand Explorer ↗</a>
+          <a class="tx-link" href="${p.explorerUrl}" target="_blank" rel="noopener">View on Algorand Explorer ↗</a>
         `;
         txList.appendChild(item);
       });
