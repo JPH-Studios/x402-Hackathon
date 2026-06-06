@@ -1,0 +1,24 @@
+{
+  "name": "x402-server",
+  "version": "1.0.0",
+  "description": "x402 resource server tutorial",
+  "main": "index.ts",
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts"
+  },
+  "packageManager": "pnpm@10.6.4",
+  "dependencies": {
+    "@hono/node-server": "^1.19.14",
+    "@x402/avm": "^2.11.0",
+    "@x402/core": "^2.11.0",
+    "@x402/hono": "^2.11.0",
+    "dotenv": "^16.6.1",
+    "hono": "^4.12.18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.41",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
