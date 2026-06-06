@@ -1,0 +1,12 @@
+{
+  "name": "stockagent",
+  "private": true,
+  "scripts": {
+    "install:all": "pnpm install",
+    "start": "./start-all.sh"
+  },
+  "packageManager": "pnpm@10.6.4",
+  "devDependencies": {
+    "tsx": "^4.22.4"
+  }
+}

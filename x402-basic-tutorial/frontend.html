@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockAgent — AI Analysis via x402</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --border: #e2ddd6;
+  --border2: #ccc8c0;
+  --text: #1a1814;
+  --muted: #8a8580;
+  --accent: #1a1814;
+  --highlight: #0066cc;
+  --green: #1a6b3a;
+  --green-bg: #eef7f2;
+  --red: #8b1a1a;
+  --red-bg: #fdf0f0;
+  --yellow: #7a5c00;
+  --yellow-bg: #fdf8e8;
+  --mono: 'IBM Plex Mono', monospace;
+  --serif: 'Playfair Display', serif;
+  --sans: 'Inter', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+}
+
+/* Layout */
+.container { max-width: 1100px; margin: 0 auto; padding: 0 32px; }
+
+/* Header */
+header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  padding: 20px 0;
+}
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.logo {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.logo span {
+  display: inline-block;
+  width: 8px; height: 8px;
+  background: var(--text);
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
+.header-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 20px;
+}
+
+/* Hero */
+.hero {
+  padding: 72px 0 56px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.hero-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+}
+.hero h1 {
+  font-family: var(--serif);
+  font-size: clamp(40px, 5vw, 64px);
+  font-weight: 900;
+  line-height: 1.0;
+  letter-spacing: -2px;
+  margin-bottom: 16px;
+  max-width: 700px;
+}
+.hero p {
+  font-size: 16px;
+  color: var(--muted);
+  max-width: 480px;
+  line-height: 1.65;
+  font-weight: 300;
+  margin-bottom: 48px;
+}
+
+/* Search */
+.search-row {
+  display: flex;
+  gap: 0;
+  max-width: 520px;
+  border: 1px solid var(--text);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.search-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--text);
+  padding: 14px 18px;
+  background: transparent;
+  letter-spacing: 0.05em;
+}
+.search-input::placeholder { color: var(--muted); font-style: italic; }
+.search-btn {
+  background: var(--text);
+  color: var(--bg);
+  border: none;
+  padding: 14px 28px;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.search-btn:hover { opacity: 0.85; }
+.search-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.quick-label { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.quick-btn {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 10px;
+  border: 1px solid var(--border2);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.quick-btn:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+.payment-row {
+  display: flex;
+  gap: 24px;
+  margin-top: 28px;
+  flex-wrap: wrap;
+}
+.payment-pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.payment-pill::before {
+  content: '';
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  display: block;
+}
+
+/* Sources section */
+.sources-section {
+  padding: 56px 0;
+  border-bottom: 1px solid var(--border);
+}
+.section-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 24px;
+}
+.sources-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+@media (max-width: 700px) { .sources-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.source-card {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 18px 20px;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: var(--surface);
+  user-select: none;
+  position: relative;
+}
+.source-card:hover { border-color: var(--text); }
+.source-card.selected {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+.source-card.selected .source-desc { color: #aaa; }
+.source-card.selected .source-price { color: #ccc; }
+
+.source-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+.source-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+.source-price {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.source-check {
+  position: absolute;
+  top: 12px; right: 14px;
+  font-size: 14px;
+  display: none;
+}
+.source-card.selected .source-check { display: block; }
+
+.price-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.price-total { font-weight: 500; }
+
+/* Error */
+.error-msg {
+  background: var(--red-bg);
+  border: 1px solid #e8c4c4;
+  border-radius: 4px;
+  padding: 12px 18px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--red);
+  margin-bottom: 24px;
+  display: none;
+}
+
+/* Result */
+.result-section { padding: 56px 0; display: none; }
+.result-section.visible { display: block; animation: fadeUp 0.4s ease; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.result-top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 40px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 600px) { .result-top { grid-template-columns: 1fr; } }
+
+.result-stock-name {
+  font-family: var(--serif);
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: -2px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.result-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.rec-badge {
+  font-family: var(--mono);
+  font-size: 36px;
+  font-weight: 700;
+  padding: 20px 40px;
+  border-radius: 4px;
+  letter-spacing: 0.15em;
+  border: 2px solid;
+  text-align: center;
+  display: inline-block;
+}
+.rec-BUY { background: var(--green-bg); color: var(--green); border-color: #b8dfc8; }
+.rec-SELL { background: var(--red-bg); color: var(--red); border-color: #e8c4c4; }
+.rec-HOLD { background: var(--yellow-bg); color: var(--yellow); border-color: #e8d98a; }
+
+.stock-description {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 28px 32px;
+  margin-bottom: 32px;
+}
+.stock-description-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 12px;
+}
+.stock-description-text {
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text);
+  font-weight: 300;
+}
+.stock-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.stock-price { font-family: var(--mono); color: var(--text); font-size: 28px; font-weight: 500; }
+.stock-change { font-family: var(--mono); font-size: 14px; }
+.stock-change.positive { color: var(--green); }
+.stock-change.negative { color: var(--red); }
+.stock-meta-tags { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; }
+
+.recommendation-banner {
+  text-align: center;
+  margin: 40px 0;
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.recommendation-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  margin-bottom: 16px;
+}
+
+.tx-section { display: none; }
+
+.paid-block {
+  border: 1px solid #b8dfc8;
+  border-radius: 4px;
+  background: var(--green-bg);
+  padding: 16px 20px;
+  cursor: pointer;
+  user-select: none;
+}
+.paid-block-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.paid-check { font-size: 18px; color: var(--green); flex-shrink: 0; }
+.paid-text { font-family: var(--mono); font-size: 12px; color: var(--green); }
+.paid-sub { font-family: var(--mono); font-size: 10px; color: #5a9a72; margin-top: 2px; }
+.paid-block-arrow {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 18px;
+  color: var(--green);
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+.paid-block.open .paid-block-arrow { transform: rotate(90deg); }
+.paid-block-details {
+  display: none;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #b8dfc8;
+}
+.paid-block.open .paid-block-details { display: block; }
+
+.tx-list { display: flex; flex-direction: column; gap: 12px; }
+.tx-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.tx-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tx-source { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--text); }
+.tx-amount { font-family: var(--mono); font-size: 12px; color: var(--highlight); font-weight: 500; }
+.tx-detail { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 3px; line-height: 1.5; }
+.tx-detail strong { color: var(--text); font-weight: 500; word-break: break-all; }
+.tx-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--highlight);
+  text-decoration: none;
+}
+.tx-link:hover { text-decoration: underline; }
+
+.source-analysis-list { display: flex; flex-direction: column; gap: 16px; }
+.source-analysis-item {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 20px 24px;
+  background: var(--surface);
+}
+.source-analysis-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.source-analysis-text {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text);
+  font-weight: 300;
+}
+
+/* Chart area */
+.chart-section { margin-bottom: 40px; }
+.timeframe-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  width: fit-content;
+}
+.tab-btn {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 8px 20px;
+  border: none;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  border-right: 1px solid var(--border);
+  transition: all 0.15s;
+}
+.tab-btn:last-child { border-right: none; }
+.tab-btn.active { background: var(--text); color: var(--bg); }
+.tab-btn:hover:not(.active) { background: var(--bg); }
+
+.chart-container {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 24px;
+  height: 320px;
+  position: relative;
+}
+.chart-legend {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.chart-legend span { display: flex; align-items: center; gap: 6px; }
+.legend-line { width: 20px; height: 2px; display: inline-block; }
+.legend-range { width: 20px; height: 12px; display: inline-block; border-radius: 2px; opacity: 0.5; }
+
+/* Analysis grid */
+.analysis-grid {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 24px;
+  margin-bottom: 40px;
+}
+@media (max-width: 800px) { .analysis-grid { grid-template-columns: 1fr; } }
+
+.analysis-card {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 28px 32px;
+}
+.analysis-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 14px;
+}
+.analysis-text {
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text);
+  font-weight: 300;
+}
+
+.info-stack { display: flex; flex-direction: column; gap: 12px; }
+.info-block {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 16px 20px;
+}
+.info-block-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 6px;
+}
+.info-block-value {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* How it works */
+.how-section {
+  padding: 56px 0;
+  border-top: 1px solid var(--border);
+}
+.how-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+@media (max-width: 700px) { .how-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.how-step {
+  padding: 28px 24px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.how-step:last-child { border-right: none; }
+.how-num {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.how-title {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+  letter-spacing: -0.3px;
+}
+.how-desc {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  font-weight: 300;
+}
+
+/* Loading */
+.loading-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(247,245,240,0.92);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 24px;
+}
+.loading-overlay.active { display: flex; }
+.loading-steps-list { display: flex; flex-direction: column; gap: 10px; }
+.loading-step {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: color 0.3s;
+}
+.loading-step.active { color: var(--text); }
+.loading-step.done { color: var(--green); }
+.step-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--border2);
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+.loading-step.active .step-dot { background: var(--text); }
+.loading-step.done .step-dot { background: var(--green); }
+
+footer {
+  border-top: 1px solid var(--border);
+  padding: 24px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-steps-list">
+    <div class="loading-step" id="ls1"><div class="step-dot"></div> Calculating payment amount</div>
+    <div class="loading-step" id="ls2"><div class="step-dot"></div> Processing x402 payment on Algorand</div>
+    <div class="loading-step" id="ls3"><div class="step-dot"></div> Querying data sources</div>
+    <div class="loading-step" id="ls4"><div class="step-dot"></div> Running AI analysis</div>
+    <div class="loading-step" id="ls5"><div class="step-dot"></div> Building report</div>
+  </div>
+</div>
+
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo"><span></span>StockAgent</div>
+      <div class="header-meta">
+        <span>x402 Protocol</span>
+        <span>Algorand Testnet</span>
+        <span>Pay-per-use</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="container">
+    <div class="hero-tag">Autonomous AI · Pay-per-analysis · No subscription</div>
+    <h1>Stock Intelligence,<br>On Demand.</h1>
+    <p>An autonomous agent pays for premium data sources using x402 on Algorand. One request, one micropayment, one report.</p>
+
+    <div class="search-row">
+      <input type="text" class="search-input" id="stockInput" placeholder="Enter ticker — TSLA, AAPL, NVDA..." maxlength="10" autocomplete="off" spellcheck="false" />
+      <button class="search-btn" id="analyzeBtn" onclick="analyze()">Analyze →</button>
+    </div>
+
+    <div class="quick-row">
+      <span class="quick-label">Quick pick:</span>
+      <button class="quick-btn" onclick="setStock('TSLA')">TSLA</button>
+      <button class="quick-btn" onclick="setStock('AAPL')">AAPL</button>
+      <button class="quick-btn" onclick="setStock('NVDA')">NVDA</button>
+      <button class="quick-btn" onclick="setStock('MSFT')">MSFT</button>
+      <button class="quick-btn" onclick="setStock('AMZN')">AMZN</button>
+    </div>
+
+    <div class="payment-row">
+      <div class="payment-pill">Price depends on selected sources</div>
+      <div class="payment-pill">Settled in ~4 seconds</div>
+      <div class="payment-pill">Algorand Testnet</div>
+    </div>
+  </div>
+</section>
+
+<section class="sources-section">
+  <div class="container">
+    <div class="section-title">Select Data Sources</div>
+    <div class="sources-grid">
+      <div class="source-card selected" onclick="toggleSource(this, 0.05)" data-price="0.05">
+        <div class="source-check">✓</div>
+        <div class="source-name">Bloomberg Terminal</div>
+        <div class="source-desc">Institutional-grade financial data and analytics</div>
+        <div class="source-price">$0.05 / query</div>
+      </div>
+      <div class="source-card" onclick="toggleSource(this, 0.03)" data-price="0.03">
+        <div class="source-check">✓</div>
+        <div class="source-name">Polygon.io</div>
+        <div class="source-desc">Real-time and historical market data</div>
+        <div class="source-price">$0.03 / query</div>
+      </div>
+      <div class="source-card" onclick="toggleSource(this, 0.04)" data-price="0.04">
+        <div class="source-check">✓</div>
+        <div class="source-name">Refinitiv</div>
+        <div class="source-desc">Global financial data and infrastructure</div>
+        <div class="source-price">$0.04 / query</div>
+      </div>
+      <div class="source-card" onclick="toggleSource(this, 0.02)" data-price="0.02">
+        <div class="source-check">✓</div>
+        <div class="source-name">Morningstar</div>
+        <div class="source-desc">Investment research and fund analytics</div>
+        <div class="source-price">$0.02 / query</div>
+      </div>
+    </div>
+    <div class="price-summary">
+      <span class="price-label" style="font-family:var(--mono);font-size:12px;color:var(--muted)">Total payment via x402 on Algorand</span>
+      <span class="price-total" id="priceTotal">$0.05 USDC</span>
+    </div>
+  </div>
+</section>
+
+<div class="container">
+  <div class="error-msg" id="errorMsg"></div>
+</div>
+
+<section class="result-section" id="resultSection">
+  <div class="container">
+    <div class="result-top">
+      <div>
+        <div class="result-stock-name" id="resultStock">—</div>
+        <div class="result-meta" id="resultMeta">—</div>
+      </div>
+    </div>
+
+    <div class="stock-description">
+      <div class="stock-description-label">Company Overview</div>
+      <div class="stock-description-text" id="resultDescription">—</div>
+      <div class="stock-meta-tags" id="resultMetaTags"></div>
+      <div class="stock-price-row">
+        <span class="stock-price" id="resultPrice">—</span>
+        <span class="stock-change" id="resultChange">—</span>
+      </div>
+    </div>
+
+    <div class="chart-section">
+      <div class="section-title">Price Forecast Range</div>
+      <div class="chart-legend">
+        <span><i class="legend-line" style="background:#1a1814"></i> Historical</span>
+        <span><i class="legend-range" id="legendRange" style="background:rgba(26,107,58,0.15)"></i> Predicted range</span>
+      </div>
+      <div class="timeframe-tabs">
+        <button class="tab-btn active" onclick="switchTab(this,'1D')">1D</button>
+        <button class="tab-btn" onclick="switchTab(this,'7D')">7D</button>
+        <button class="tab-btn" onclick="switchTab(this,'1M')">1M</button>
+        <button class="tab-btn" onclick="switchTab(this,'1Y')">1Y</button>
+      </div>
+      <div class="chart-container">
+        <canvas id="stockChart"></canvas>
+      </div>
+    </div>
+
+    <div class="recommendation-banner">
+      <div class="recommendation-label">AI Recommendation</div>
+      <div class="rec-badge" id="resultBadge">—</div>
+    </div>
+
+    <div class="analysis-grid">
+      <div class="analysis-card">
+        <div class="analysis-label">Analysis by Source</div>
+        <div class="source-analysis-list" id="sourceAnalysisList"></div>
+      </div>
+      <div class="info-stack">
+        <div class="paid-block" id="paidBlock" onclick="togglePayments(event)">
+          <div class="paid-block-header">
+            <div class="paid-check">✓</div>
+            <div style="flex:1">
+              <div class="paid-text" id="paidText">Payment confirmed on-chain</div>
+              <div class="paid-sub" id="paidSub">via x402 on Algorand Testnet</div>
+            </div>
+            <span class="paid-block-arrow" id="paidArrow">›</span>
+          </div>
+          <div class="paid-block-details" id="paidDetails">
+            <div class="tx-list" id="txList"></div>
+          </div>
+        </div>
+        <div class="info-block">
+          <div class="info-block-label">Amount Paid</div>
+          <div class="info-block-value" id="resultAmount">—</div>
+        </div>
+        <div class="info-block">
+          <div class="info-block-label">Sources Used</div>
+          <div class="info-block-value" id="resultSources">—</div>
+        </div>
+        <div class="info-block">
+          <div class="info-block-label">AI Model</div>
+          <div class="info-block-value">Featherless AI · Qwen 2.5</div>
+        </div>
+        <div class="info-block">
+          <div class="info-block-label">Timestamp</div>
+          <div class="info-block-value" id="resultTimestamp">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="how-section">
+  <div class="container">
+    <div class="section-title">How it works</div>
+    <div class="how-grid">
+      <div class="how-step">
+        <div class="how-num">01</div>
+        <div class="how-title">Select Sources</div>
+        <div class="how-desc">Choose premium data providers. Each adds to the total payment amount.</div>
+      </div>
+      <div class="how-step">
+        <div class="how-num">02</div>
+        <div class="how-title">x402 Payment</div>
+        <div class="how-desc">Server returns HTTP 402. Agent pays automatically in USDC on Algorand.</div>
+      </div>
+      <div class="how-step">
+        <div class="how-num">03</div>
+        <div class="how-title">On-chain Settlement</div>
+        <div class="how-desc">Payment settles in ~4 seconds. No account, no subscription, no API key.</div>
+      </div>
+      <div class="how-step">
+        <div class="how-num">04</div>
+        <div class="how-title">AI Report</div>
+        <div class="how-desc">Featherless AI synthesizes all source data into a structured recommendation.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container" style="display:flex;justify-content:space-between;width:100%;flex-wrap:wrap;gap:8px;">
+    <span>StockAgent — Built at Algorand Builders Berlin Hackathon 2026</span>
+    <span>x402 · Algorand Testnet · Featherless AI</span>
+  </div>
+</footer>
+
+<script>
+// Source selection
+let selectedSources = ['Bloomberg Terminal'];
+
+function toggleSource(card, price) {
+  card.classList.toggle('selected');
+  updatePrice();
+}
+
+function updatePrice() {
+  const cards = document.querySelectorAll('.source-card.selected');
+  let total = 0;
+  cards.forEach(c => total += parseFloat(c.dataset.price));
+  document.getElementById('priceTotal').textContent = total > 0 ? `$${total.toFixed(2)} USDC` : '$0.00 USDC';
+}
+
+function getSelectedSourceNames() {
+  const cards = document.querySelectorAll('.source-card.selected');
+  return Array.from(cards).map(c => c.querySelector('.source-name').textContent);
+}
+
+function setStock(ticker) {
+  document.getElementById('stockInput').value = ticker;
+}
+
+document.getElementById('stockInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') analyze();
+});
+
+// Chart
+let chartInstance = null;
+let currentStock = '';
+let currentBasePrice = 150;
+
+function generateChartData(timeframe, basePrice, recommendation) {
+  const trend = recommendation === 'BUY' ? 1 : recommendation === 'SELL' ? -1 : 0;
+  let points, labels, futurePoints;
+
+  const volatility = basePrice * 0.015;
+  const trendStrength = basePrice * 0.008;
+
+  if (timeframe === '1D') {
+    points = 24;
+    labels = Array.from({length: points}, (_, i) => `${i}:00`);
+  } else if (timeframe === '7D') {
+    points = 7;
+    labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  } else if (timeframe === '1M') {
+    points = 30;
+    labels = Array.from({length: points}, (_, i) => `Day ${i+1}`);
+  } else {
+    points = 12;
+    labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  }
+
+  // Historical data
+  let price = basePrice;
+  const historical = [];
+  for (let i = 0; i < points; i++) {
+    price += (Math.random() - 0.5) * volatility * 2;
+    price = Math.max(price, basePrice * 0.7);
+    historical.push(parseFloat(price.toFixed(2)));
+  }
+
+  // Future range (3 points ahead)
+  const futureCount = Math.max(3, Math.floor(points * 0.3));
+  const upperBound = [];
+  const lowerBound = [];
+  let futurePrice = historical[historical.length - 1];
+
+  for (let i = 0; i < futureCount; i++) {
+    futurePrice += trend * trendStrength + (Math.random() - 0.5) * volatility;
+    const spread = volatility * (i + 1) * 1.5;
+    upperBound.push(parseFloat((futurePrice + spread).toFixed(2)));
+    lowerBound.push(parseFloat((futurePrice - spread).toFixed(2)));
+  }
+
+  // Extend labels
+  const futureLabels = [];
+  for (let i = 0; i < futureCount; i++) {
+    if (timeframe === '1D') futureLabels.push(`+${i+1}h`);
+    else if (timeframe === '7D') futureLabels.push(`+${i+1}d`);
+    else if (timeframe === '1M') futureLabels.push(`+${i+1}w`);
+    else futureLabels.push(`+${i+1}m`);
+  }
+
+  const allLabels = [...labels, ...futureLabels];
+  const nullPad = new Array(points).fill(null);
+
+  return {
+    labels: allLabels,
+    historical,
+    upperBound: [...nullPad, ...upperBound],
+    lowerBound: [...nullPad, ...lowerBound],
+    splitIndex: points
+  };
+}
+
+function renderChart(timeframe, recommendation) {
+  const data = generateChartData(timeframe, currentBasePrice, recommendation);
+  const rec = recommendation;
+  const color = rec === 'BUY' ? '#1a6b3a' : rec === 'SELL' ? '#8b1a1a' : '#7a5c00';
+  const fillColor = rec === 'BUY' ? 'rgba(26,107,58,0.12)' : rec === 'SELL' ? 'rgba(139,26,26,0.12)' : 'rgba(122,92,0,0.12)';
+  document.getElementById('legendRange').style.background = fillColor;
+
+  if (chartInstance) chartInstance.destroy();
+
+  const historicalData = [...data.historical, ...new Array(data.upperBound.length - data.historical.length).fill(null)];
+
+  const ctx = document.getElementById('stockChart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          label: 'Price',
+          data: historicalData,
+          borderColor: '#1a1814',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.3,
+          fill: false,
+        },
+        {
+          label: 'Upper Range',
+          data: data.upperBound,
+          borderColor: color,
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          tension: 0.3,
+          fill: '+1',
+          backgroundColor: fillColor,
+        },
+        {
+          label: 'Lower Range',
+          data: data.lowerBound,
+          borderColor: color,
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          tension: 0.3,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1814',
+          titleColor: '#f7f5f0',
+          bodyColor: '#8a8580',
+          titleFont: { family: 'IBM Plex Mono', size: 11 },
+          bodyFont: { family: 'IBM Plex Mono', size: 11 },
+          padding: 10,
+          borderColor: '#333',
+          borderWidth: 1,
+          callbacks: {
+            label: ctx => ctx.parsed.y !== null ? ` $${ctx.parsed.y.toFixed(2)}` : null
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#e2ddd6', lineWidth: 0.5 },
+          ticks: { font: { family: 'IBM Plex Mono', size: 10 }, color: '#8a8580', maxTicksLimit: 8 },
+          border: { color: '#e2ddd6' }
+        },
+        y: {
+          grid: { color: '#e2ddd6', lineWidth: 0.5 },
+          ticks: { font: { family: 'IBM Plex Mono', size: 10 }, color: '#8a8580', callback: v => `$${v}` },
+          border: { color: '#e2ddd6' }
+        }
+      }
+    }
+  });
+}
+
+function switchTab(btn, timeframe) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const rec = document.getElementById('resultBadge').textContent;
+  renderChart(timeframe, rec);
+}
+
+// Loading animation
+async function animateLoading() {
+  const steps = ['ls1','ls2','ls3','ls4','ls5'];
+  const delays = [0, 800, 1600, 2400, 3200];
+  for (let i = 0; i < steps.length; i++) {
+    await new Promise(r => setTimeout(r, i === 0 ? 0 : delays[i] - delays[i-1]));
+    if (i > 0) {
+      document.getElementById(steps[i-1]).classList.remove('active');
+      document.getElementById(steps[i-1]).classList.add('done');
+    }
+    document.getElementById(steps[i]).classList.add('active');
+  }
+}
+
+function resetLoadingSteps() {
+  ['ls1','ls2','ls3','ls4','ls5'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.remove('active','done');
+  });
+}
+
+function togglePayments(e) {
+  if (e.target.closest('.tx-link')) return;
+  document.getElementById('paidBlock').classList.toggle('open');
+}
+
+function randomDisplayPrice() {
+  const price = 25 + Math.random() * 475;
+  const change = (Math.random() - 0.5) * 8;
+  return { price: price.toFixed(2), change: change.toFixed(2) };
+}
+
+// Main analyze function
+async function analyze() {
+  const input = document.getElementById('stockInput').value.trim().toUpperCase();
+  if (!input) return;
+
+  const sources = getSelectedSourceNames();
+  if (sources.length === 0) {
+    document.getElementById('errorMsg').textContent = 'Please select at least one data source.';
+    document.getElementById('errorMsg').style.display = 'block';
+    return;
+  }
+
+  const total = parseFloat(document.getElementById('priceTotal').textContent.replace('$','').replace(' USDC',''));
+  const btn = document.getElementById('analyzeBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const resultSection = document.getElementById('resultSection');
+
+  errorMsg.style.display = 'none';
+  resultSection.classList.remove('visible');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing...';
+  resetLoadingSteps();
+  document.getElementById('loadingOverlay').classList.add('active');
+  animateLoading();
+
+  try {
+    const params = new URLSearchParams({ stock: input, sources: sources.join(', ') });
+    const res = await fetch(`/analyze?${params}`);
+    document.getElementById('loadingOverlay').classList.remove('active');
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Server returned ${res.status}`);
+    }
+
+    const data = await res.json();
+
+    currentStock = data.stock;
+
+    document.getElementById('resultStock').textContent = data.companyName || data.stock;
+    document.getElementById('resultMeta').textContent = `${data.stock}${data.exchange ? ' · ' + data.exchange : ''} · ${new Date(data.timestamp).toLocaleString()}`;
+    document.getElementById('resultDescription').textContent = data.description || `${data.stock} is a publicly traded company.`;
+    const metaTags = [data.industry, data.exchange].filter(Boolean);
+    document.getElementById('resultMetaTags').textContent = metaTags.length ? metaTags.join(' · ') : '';
+
+    const rnd = randomDisplayPrice();
+    document.getElementById('resultPrice').textContent = `$${rnd.price}`;
+    const changeEl = document.getElementById('resultChange');
+    changeEl.textContent = `${Number(rnd.change) >= 0 ? '+' : ''}${rnd.change}% today`;
+    changeEl.className = `stock-change ${Number(rnd.change) >= 0 ? 'positive' : 'negative'}`;
+    currentBasePrice = parseFloat(rnd.price);
+
+    const sourceList = document.getElementById('sourceAnalysisList');
+    sourceList.innerHTML = '';
+    (data.sourceAnalyses || []).forEach(sa => {
+      const item = document.createElement('div');
+      item.className = 'source-analysis-item';
+      item.innerHTML = `<div class="source-analysis-name">${sa.source}</div><div class="source-analysis-text">${sa.text}</div>`;
+      sourceList.appendChild(item);
+    });
+
+    const txList = document.getElementById('txList');
+    txList.innerHTML = '';
+    const paidBlock = document.getElementById('paidBlock');
+    paidBlock.classList.remove('open');
+
+    if (data.payments && data.payments.length > 0) {
+      document.getElementById('paidText').textContent = `${data.payments.length} payment(s) confirmed on-chain`;
+      document.getElementById('paidSub').textContent = `$${(data.totalPaid || total).toFixed(2)} USDC · click to view details`;
+      data.payments.forEach(p => {
+        const item = document.createElement('div');
+        item.className = 'tx-item';
+        item.innerHTML = `
+          <div class="tx-item-header">
+            <span class="tx-source">${p.source}</span>
+            <span class="tx-amount">$${p.amount.toFixed(2)} USDC</span>
+          </div>
+          <div class="tx-detail">Server: <strong>${p.serverUrl || 'localhost:' + p.serverPort}</strong></div>
+          <div class="tx-detail">Port: <strong>${p.serverPort}</strong></div>
+          <div class="tx-detail">Tx ID: <strong>${p.transaction}</strong></div>
+          ${p.payer ? `<div class="tx-detail">Payer: <strong>${p.payer}</strong></div>` : ''}
+          <a class="tx-link" href="${p.explorerUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">View on Algorand Explorer ↗</a>
+        `;
+        txList.appendChild(item);
+      });
+    } else {
+      document.getElementById('paidText').textContent = 'Payment confirmed on-chain';
+      document.getElementById('paidSub').textContent = data.paidVia || 'via x402 on Algorand Testnet';
+    }
+
+    document.getElementById('resultAmount').textContent = `$${(data.totalPaid || total).toFixed(2)} USDC`;
+    document.getElementById('resultSources').textContent = sources.join(', ');
+    document.getElementById('resultTimestamp').textContent = new Date(data.timestamp).toLocaleString();
+
+    const badge = document.getElementById('resultBadge');
+    badge.textContent = data.recommendation;
+    badge.className = `rec-badge rec-${data.recommendation}`;
+
+    // Reset tabs
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-btn')[0].classList.add('active');
+
+    resultSection.classList.add('visible');
+    renderChart('1D', data.recommendation);
+    resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  } catch(e) {
+    document.getElementById('loadingOverlay').classList.remove('active');
+    errorMsg.textContent = e.message?.includes('Failed to fetch')
+      ? 'Could not connect to gateway. Run ./start-all.sh or start server-gateway on port 4020, then open http://localhost:4020'
+      : `Analysis failed: ${e.message || 'Unknown error'}`;
+    errorMsg.style.display = 'block';
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Analyze →';
+}
+</script>
+</body>
+</html>

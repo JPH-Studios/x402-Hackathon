@@ -1,0 +1,7 @@
+packages:
+  - 'client'
+  - 'server-gateway'
+  - 'server-bloomberg'
+  - 'server-polygon'
+  - 'server-refinitiv'
+  - 'server-morningstar'

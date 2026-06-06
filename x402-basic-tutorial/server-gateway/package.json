@@ -1,0 +1,20 @@
+{
+  "name": "x402-server-gateway",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "start": "tsx index.ts" },
+  "dependencies": {
+    "@algorandfoundation/algokit-utils": "10.0.0-alpha.42",
+    "@hono/node-server": "^1.19.14",
+    "@x402/avm": "^2.11.0",
+    "@x402/core": "^2.11.0",
+    "@x402/fetch": "^2.11.0",
+    "dotenv": "^16.6.1",
+    "hono": "^4.12.18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.41",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
