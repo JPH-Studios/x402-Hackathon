@@ -6,7 +6,9 @@
 <title>StockAgent — AI Analysis via x402</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -513,8 +515,34 @@ header {
   border-radius: 4px;
   background: var(--surface);
   padding: 24px;
-  height: 320px;
+  height: 380px;
   position: relative;
+}
+.technical-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.tech-signal {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.tech-signal.bullish { border-color: #b8dfc8; color: var(--green); background: var(--green-bg); }
+.tech-signal.bearish { border-color: #e8c4c4; color: var(--red); background: var(--red-bg); }
+.tech-signal.neutral { color: var(--muted); }
+.rec-rationale {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 520px;
+  margin: 14px auto 0;
+  line-height: 1.6;
+  font-weight: 300;
 }
 .chart-legend {
   display: flex;
@@ -782,10 +810,11 @@ footer {
     </div>
 
     <div class="chart-section">
-      <div class="section-title">Price Forecast Range</div>
+      <div class="section-title">Price Chart — Live Market Data</div>
       <div class="chart-legend">
-        <span><i class="legend-line" style="background:#1a1814"></i> Historical</span>
-        <span><i class="legend-range" id="legendRange" style="background:rgba(26,107,58,0.15)"></i> Predicted range</span>
+        <span><i class="legend-line" style="background:#1a1814;width:14px;height:10px;display:inline-block;border-radius:1px"></i> OHLC candles</span>
+        <span><i class="legend-line" style="background:#0066cc"></i> SMA 20</span>
+        <span><i class="legend-line" style="background:#7a5c00"></i> SMA 50</span>
       </div>
       <div class="timeframe-tabs">
         <button class="tab-btn active" onclick="switchTab(this,'1D')">1D</button>
@@ -796,11 +825,13 @@ footer {
       <div class="chart-container">
         <canvas id="stockChart"></canvas>
       </div>
+      <div class="technical-signals" id="technicalSignals"></div>
     </div>
 
     <div class="recommendation-banner">
-      <div class="recommendation-label">AI Recommendation</div>
+      <div class="recommendation-label">Technical Recommendation</div>
       <div class="rec-badge" id="resultBadge">—</div>
+      <div class="rec-rationale" id="recRationale">—</div>
     </div>
 
     <div class="analysis-grid">
@@ -907,125 +938,79 @@ document.getElementById('stockInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') analyze();
 });
 
-// Chart
+// Chart — real OHLC candles from API
 let chartInstance = null;
-let currentStock = '';
-let currentBasePrice = 150;
+let chartSeries = null;
+let currentTimeframe = '1D';
 
-function generateChartData(timeframe, basePrice, recommendation) {
-  const trend = recommendation === 'BUY' ? 1 : recommendation === 'SELL' ? -1 : 0;
-  let points, labels, futurePoints;
-
-  const volatility = basePrice * 0.015;
-  const trendStrength = basePrice * 0.008;
-
-  if (timeframe === '1D') {
-    points = 24;
-    labels = Array.from({length: points}, (_, i) => `${i}:00`);
-  } else if (timeframe === '7D') {
-    points = 7;
-    labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-  } else if (timeframe === '1M') {
-    points = 30;
-    labels = Array.from({length: points}, (_, i) => `Day ${i+1}`);
-  } else {
-    points = 12;
-    labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  }
-
-  // Historical — random walk ending at the real current price (last point)
-  const historical = [];
-  let price = basePrice * (0.94 + Math.random() * 0.06);
-  for (let i = 0; i < points - 1; i++) {
-    const drift = (basePrice - price) * 0.08;
-    price += drift + (Math.random() - 0.5) * volatility * 2;
-    price = Math.max(price, basePrice * 0.75);
-    historical.push(parseFloat(price.toFixed(2)));
-  }
-  historical.push(parseFloat(basePrice.toFixed(2)));
-
-  // Future range from current price
-  const futureCount = Math.max(3, Math.floor(points * 0.3));
-  const upperBound = [];
-  const lowerBound = [];
-  let futurePrice = basePrice;
-
-  for (let i = 0; i < futureCount; i++) {
-    futurePrice += trend * trendStrength + (Math.random() - 0.5) * volatility;
-    const spread = volatility * (i + 1) * 1.5;
-    upperBound.push(parseFloat((futurePrice + spread).toFixed(2)));
-    lowerBound.push(parseFloat((futurePrice - spread).toFixed(2)));
-  }
-
-  // Extend labels
-  const futureLabels = [];
-  for (let i = 0; i < futureCount; i++) {
-    if (timeframe === '1D') futureLabels.push(`+${i+1}h`);
-    else if (timeframe === '7D') futureLabels.push(`+${i+1}d`);
-    else if (timeframe === '1M') futureLabels.push(`+${i+1}w`);
-    else futureLabels.push(`+${i+1}m`);
-  }
-
-  const allLabels = [...labels, ...futureLabels];
-  const nullPad = new Array(points).fill(null);
-
-  return {
-    labels: allLabels,
-    historical,
-    upperBound: [...nullPad, ...upperBound],
-    lowerBound: [...nullPad, ...lowerBound],
-    splitIndex: points
-  };
+function renderTechnicalSignals(technical) {
+  const el = document.getElementById('technicalSignals');
+  el.innerHTML = '';
+  if (!technical?.signals?.length) return;
+  technical.signals.forEach(sig => {
+    const pill = document.createElement('span');
+    pill.className = `tech-signal ${sig.bias}`;
+    pill.textContent = `${sig.label}: ${sig.detail}`;
+    el.appendChild(pill);
+  });
 }
 
-function renderChart(timeframe, recommendation) {
-  const data = generateChartData(timeframe, currentBasePrice, recommendation);
-  const rec = recommendation;
-  const color = rec === 'BUY' ? '#1a6b3a' : rec === 'SELL' ? '#8b1a1a' : '#7a5c00';
-  const fillColor = rec === 'BUY' ? 'rgba(26,107,58,0.12)' : rec === 'SELL' ? 'rgba(139,26,26,0.12)' : 'rgba(122,92,0,0.12)';
-  document.getElementById('legendRange').style.background = fillColor;
+function renderChart(timeframe) {
+  currentTimeframe = timeframe;
+  if (!chartSeries?.[timeframe]?.candles?.length) return;
+
+  const series = chartSeries[timeframe];
+  const candleData = series.candles.map(c => ({
+    x: c.t,
+    o: c.o,
+    h: c.h,
+    l: c.l,
+    c: c.c,
+  }));
+
+  const sma20Data = series.candles.map((c, i) =>
+    series.sma20[i] != null ? { x: c.t, y: series.sma20[i] } : null,
+  ).filter(Boolean);
+
+  const sma50Data = series.candles.map((c, i) =>
+    series.sma50[i] != null ? { x: c.t, y: series.sma50[i] } : null,
+  ).filter(Boolean);
 
   if (chartInstance) chartInstance.destroy();
 
-  const historicalData = [...data.historical, ...new Array(data.upperBound.length - data.historical.length).fill(null)];
-
   const ctx = document.getElementById('stockChart').getContext('2d');
   chartInstance = new Chart(ctx, {
-    type: 'line',
+    type: 'candlestick',
     data: {
-      labels: data.labels,
       datasets: [
         {
           label: 'Price',
-          data: historicalData,
-          borderColor: '#1a1814',
-          borderWidth: 1.5,
-          pointRadius: 0,
-          tension: 0.3,
-          fill: false,
+          data: candleData,
+          color: { up: '#1a6b3a', down: '#8b1a1a', unchanged: '#8a8580' },
+          borderColor: { up: '#1a6b3a', down: '#8b1a1a', unchanged: '#8a8580' },
+          parsing: false,
         },
         {
-          label: 'Upper Range',
-          data: data.upperBound,
-          borderColor: color,
+          type: 'line',
+          label: 'SMA 20',
+          data: sma20Data,
+          borderColor: '#0066cc',
           borderWidth: 1.5,
-          borderDash: [4, 4],
           pointRadius: 0,
-          tension: 0.3,
-          fill: '+1',
-          backgroundColor: fillColor,
+          tension: 0.1,
+          parsing: false,
         },
         {
-          label: 'Lower Range',
-          data: data.lowerBound,
-          borderColor: color,
+          type: 'line',
+          label: 'SMA 50',
+          data: sma50Data,
+          borderColor: '#7a5c00',
           borderWidth: 1.5,
-          borderDash: [4, 4],
           pointRadius: 0,
-          tension: 0.3,
-          fill: false,
-        }
-      ]
+          tension: 0.1,
+          parsing: false,
+        },
+      ],
     },
     options: {
       responsive: true,
@@ -1040,34 +1025,39 @@ function renderChart(timeframe, recommendation) {
           titleFont: { family: 'IBM Plex Mono', size: 11 },
           bodyFont: { family: 'IBM Plex Mono', size: 11 },
           padding: 10,
-          borderColor: '#333',
-          borderWidth: 1,
           callbacks: {
-            label: ctx => ctx.parsed.y !== null ? ` $${ctx.parsed.y.toFixed(2)}` : null
-          }
-        }
+            label(ctx) {
+              if (ctx.raw?.o != null) {
+                const d = ctx.raw;
+                return [` O $${d.o.toFixed(2)}`, ` H $${d.h.toFixed(2)}`, ` L $${d.l.toFixed(2)}`, ` C $${d.c.toFixed(2)}`];
+              }
+              if (ctx.parsed?.y != null) return ` $${ctx.parsed.y.toFixed(2)}`;
+              return null;
+            },
+          },
+        },
       },
       scales: {
         x: {
+          type: 'time',
           grid: { color: '#e2ddd6', lineWidth: 0.5 },
           ticks: { font: { family: 'IBM Plex Mono', size: 10 }, color: '#8a8580', maxTicksLimit: 8 },
-          border: { color: '#e2ddd6' }
+          border: { color: '#e2ddd6' },
         },
         y: {
           grid: { color: '#e2ddd6', lineWidth: 0.5 },
           ticks: { font: { family: 'IBM Plex Mono', size: 10 }, color: '#8a8580', callback: v => `$${v}` },
-          border: { color: '#e2ddd6' }
-        }
-      }
-    }
+          border: { color: '#e2ddd6' },
+        },
+      },
+    },
   });
 }
 
 function switchTab(btn, timeframe) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  const rec = document.getElementById('resultBadge').textContent;
-  renderChart(timeframe, rec);
+  renderChart(timeframe);
 }
 
 // Loading animation
@@ -1132,7 +1122,7 @@ async function analyze() {
 
     const data = await res.json();
 
-    currentStock = data.stock;
+    chartSeries = data.chart || null;
 
     document.getElementById('resultStock').textContent = data.companyName || data.stock;
     document.getElementById('resultMeta').textContent = `${data.stock}${data.exchange ? ' · ' + data.exchange : ''} · ${new Date(data.timestamp).toLocaleString()}`;
@@ -1142,7 +1132,6 @@ async function analyze() {
 
     if (data.currentPrice != null && Number(data.currentPrice) > 0) {
       document.getElementById('resultPrice').textContent = `$${Number(data.currentPrice).toFixed(2)}`;
-      currentBasePrice = Number(data.currentPrice);
       const changeEl = document.getElementById('resultChange');
       if (data.priceChange != null) {
         changeEl.textContent = `${data.priceChange >= 0 ? '+' : ''}${Number(data.priceChange).toFixed(2)}% today`;
@@ -1154,8 +1143,10 @@ async function analyze() {
     } else {
       document.getElementById('resultPrice').textContent = '—';
       document.getElementById('resultChange').textContent = 'Price unavailable';
-      currentBasePrice = 150;
+      document.getElementById('resultChange').className = 'stock-change';
     }
+
+    renderTechnicalSignals(data.technical);
 
     const sourceList = document.getElementById('sourceAnalysisList');
     sourceList.innerHTML = '';
@@ -1213,13 +1204,14 @@ async function analyze() {
     const badge = document.getElementById('resultBadge');
     badge.textContent = data.recommendation;
     badge.className = `rec-badge rec-${data.recommendation}`;
+    document.getElementById('recRationale').textContent =
+      data.technical?.rationale || 'Based on RSI, moving averages, and price momentum.';
 
-    // Reset tabs
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-btn')[0].classList.add('active');
 
     resultSection.classList.add('visible');
-    renderChart('1D', data.recommendation);
+    if (chartSeries) renderChart('1D');
     resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   } catch(e) {

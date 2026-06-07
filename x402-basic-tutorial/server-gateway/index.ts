@@ -5,6 +5,7 @@ import { config } from 'dotenv';
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { buildCompanyInfo, fetchStockQuote } from './lib/analyze-stock.js';
+import { computeTechnicalAnalysis, fetchChartSeries } from './lib/technical-analysis.js';
 import {
   SOURCE_CONFIGS,
   aggregateAnalyses,
@@ -67,6 +68,7 @@ app.get('/analyze', async c => {
 
   const company = await buildCompanyInfo(stock, finnhubApiKey, featherlessApiKey);
   const quote = await fetchStockQuote(stock, finnhubApiKey);
+  const chartPromise = fetchChartSeries(stock, finnhubApiKey);
   if (!company && !quote) {
     return c.json({ error: `Unknown ticker "${stock}". Try a valid symbol like TSLA, AAPL, NVDA.` }, 404);
   }
@@ -91,6 +93,8 @@ app.get('/analyze', async c => {
 
   const aggregated = aggregateAnalyses(analyses);
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const chart = await chartPromise;
+  const technical = computeTechnicalAnalysis(chart['1Y'].candles);
 
   return c.json({
     stock,
@@ -100,7 +104,10 @@ app.get('/analyze', async c => {
     exchange: company?.exchange,
     currentPrice: quote?.currentPrice ?? company?.currentPrice,
     priceChange: quote?.priceChange ?? company?.priceChange,
-    recommendation: aggregated.recommendation,
+    recommendation: technical.recommendation,
+    technical,
+    chart,
+    aiSourceRecommendation: aggregated.recommendation,
     sourceAnalyses: aggregated.sourceAnalyses,
     sources: selectedNames,
     payments,
